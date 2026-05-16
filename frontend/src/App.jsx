@@ -1,331 +1,209 @@
-import React, { useState, useEffect, useRef, useCallback } from "react";
-import { RotateCcw, ChevronDown } from "lucide-react";
-import ChatMessage from "./components/ChatMessage.jsx";
-import VoiceButton from "./components/VoiceButton.jsx";
-import TextInput from "./components/TextInput.jsx";
-import StatusBar from "./components/StatusBar.jsx";
-import LiveKitAudio from "./components/LiveKitAudio.jsx";
-import { useVoiceRecorder } from "./hooks/useVoiceRecorder.js";
-import { apiHealth, apiChat, apiVoice, apiReset } from "./api.js";
+import { useState, useEffect, useRef } from "react";
+import {
+  LiveKitRoom,
+  RoomAudioRenderer,
+  useRoomContext,
+  useTracks,
+} from "@livekit/components-react";
+import { Track } from "livekit-client";
+import { Mic, MicOff, Phone, PhoneOff, Volume2 } from "lucide-react";
 
-const WELCOME_MESSAGE = {
-  id: "welcome",
-  role: "assistant",
-  text: "Hello! I'm your AI appointment assistant. I can check availability, book appointments, and manage your calendar. Tap the mic button to speak, or type your message below.",
-  timestamp: Date.now(),
-  audio_base64: null,
-};
+function VoiceAssistantUI() {
+  const room = useRoomContext();
+  const [isConnected, setIsConnected] = useState(false);
+  const [isMuted, setIsMuted] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [agentSpeaking, setAgentSpeaking] = useState(false);
+  const [connectionStatus, setConnectionStatus] = useState("disconnected");
+  const audioLevelRef = useRef(0);
 
-function base64ToAudioBlob(base64, mimeType = "audio/wav") {
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return new Blob([bytes], { type: mimeType });
-}
-
-export default function App() {
-  const [messages, setMessages] = useState([WELCOME_MESSAGE]);
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [backendOnline, setBackendOnline] = useState(false);
-  const [audioEnabled, setAudioEnabled] = useState(true);
-  const [isPlayingAudio, setIsPlayingAudio] = useState(false);
-  const [showScrollBtn, setShowScrollBtn] = useState(false);
-  const [recorderError, setRecorderError] = useState(null);
-  const [useLiveKit, setUseLiveKit] = useState(false);
-
-  const chatEndRef = useRef(null);
-  const chatContainerRef = useRef(null);
-  const audioRef = useRef(null);
-  const currentAudioRef = useRef(null);
-
-  const { isRecording, startRecording, stopRecording, error: micError } = useVoiceRecorder();
+  const tracks = useTracks(
+    [Track.Source.Microphone],
+    { onlySubscribed: false }
+  );
 
   useEffect(() => {
-    apiHealth()
-      .then(() => setBackendOnline(true))
-      .catch(() => setBackendOnline(false));
-  }, []);
+    if (!room) return;
 
-  useEffect(() => {
-    if (micError) setRecorderError(micError);
-  }, [micError]);
-
-  const scrollToBottom = useCallback(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, []);
-
-  useEffect(() => {
-    scrollToBottom();
-  }, [messages, scrollToBottom]);
-
-  const handleScroll = () => {
-    const el = chatContainerRef.current;
-    if (!el) return;
-    const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-    setShowScrollBtn(distFromBottom > 200);
-  };
-
-  const playAudio = useCallback((base64Audio) => {
-    if (!audioEnabled || !base64Audio) return;
-    if (currentAudioRef.current) {
-      currentAudioRef.current.pause();
-      currentAudioRef.current = null;
-    }
-    const blob = base64ToAudioBlob(base64Audio);
-    const url = URL.createObjectURL(blob);
-    const audio = new Audio(url);
-    currentAudioRef.current = audio;
-    setIsPlayingAudio(true);
-    audio.play().catch(() => setIsPlayingAudio(false));
-    audio.onended = () => {
-      setIsPlayingAudio(false);
-      URL.revokeObjectURL(url);
-    };
-    audio.onerror = () => {
-      setIsPlayingAudio(false);
-      URL.revokeObjectURL(url);
-    };
-  }, [audioEnabled]);
-
-  const addMessage = (msg) => {
-    setMessages((prev) => [...prev, { id: Date.now() + Math.random(), ...msg }]);
-  };
-
-  const updateLastMessage = (updater) => {
-    setMessages((prev) => {
-      const next = [...prev];
-      next[next.length - 1] = { ...next[next.length - 1], ...updater };
-      return next;
-    });
-  };
-
-  const handleVoiceButtonClick = async () => {
-    if (isProcessing) return;
-    setRecorderError(null);
-
-    if (!isRecording) {
-      await startRecording();
-      return;
-    }
-
-    const audioBlob = await stopRecording();
-    if (!audioBlob) return;
-
-    const userPlaceholder = {
-      id: Date.now(),
-      role: "user",
-      text: "🎤 Transcribing…",
-      timestamp: Date.now(),
-      loading: true,
-    };
-    addMessage(userPlaceholder);
-
-    const agentPlaceholder = {
-      id: Date.now() + 1,
-      role: "assistant",
-      text: "",
-      timestamp: Date.now(),
-      loading: true,
+    const handleConnected = () => {
+      setIsConnected(true);
+      setConnectionStatus("connected");
     };
 
-    setIsProcessing(true);
+    const handleDisconnected = () => {
+      setIsConnected(false);
+      setConnectionStatus("disconnected");
+    };
 
-    try {
-      const data = await apiVoice(audioBlob, "en-IN", "meera");
-
-      updateLastMessage({
-        text: data.user_transcript || "(unclear audio)",
-        loading: false,
-        error: data.stt_error || null,
-      });
-
-      addMessage({
-        id: Date.now() + 2,
-        role: "assistant",
-        text: data.agent_text,
-        timestamp: Date.now(),
-        loading: false,
-        audio_base64: data.audio_base64 || null,
-        error: data.tts_error || null,
-      });
-
-      if (data.audio_base64) {
-        playAudio(data.audio_base64);
+    const handleTrackSubscribed = (track, publication, participant) => {
+      if (track.kind === Track.Kind.Audio && participant.isAgent) {
+        setAgentSpeaking(true);
       }
-    } catch (err) {
-      console.error("Voice processing error:", err);
-      updateLastMessage({ text: "⚠️ Failed to process audio.", loading: false, error: err.message });
-      addMessage({
-        id: Date.now() + 2,
-        role: "assistant",
-        text: "Sorry, I couldn't process your audio. Please try again.",
-        timestamp: Date.now(),
-        loading: false,
-      });
-    } finally {
-      setIsProcessing(false);
-    }
-  };
+    };
 
-  const handleTextSend = async (text) => {
-    if (isProcessing) return;
-
-    addMessage({ role: "user", text, timestamp: Date.now(), loading: false });
-    addMessage({ role: "assistant", text: "", timestamp: Date.now(), loading: true });
-
-    setIsProcessing(true);
-
-    try {
-      const data = await apiChat(text, audioEnabled, "en-IN", "meera");
-
-      updateLastMessage({
-        text: data.agent_text,
-        loading: false,
-        audio_base64: data.audio_base64 || null,
-        error: data.tts_error || null,
-      });
-
-      if (data.audio_base64) {
-        playAudio(data.audio_base64);
+    const handleTrackUnsubscribed = (track, publication, participant) => {
+      if (track.kind === Track.Kind.Audio && participant.isAgent) {
+        setAgentSpeaking(false);
       }
-    } catch (err) {
-      console.error("Chat processing error:", err);
-      updateLastMessage({
-        text: "Sorry, something went wrong. Please try again.",
-        loading: false,
-        error: err.message,
-      });
-    } finally {
-      setIsProcessing(false);
+    };
+
+    room.on("connected", handleConnected);
+    room.on("disconnected", handleDisconnected);
+    room.on("trackSubscribed", handleTrackSubscribed);
+    room.on("trackUnsubscribed", handleTrackUnsubscribed);
+
+    return () => {
+      room.off("connected", handleConnected);
+      room.off("disconnected", handleDisconnected);
+      room.off("trackSubscribed", handleTrackSubscribed);
+      room.off("trackUnsubscribed", handleTrackUnsubscribed);
+    };
+  }, [room]);
+
+  useEffect(() => {
+    if (room) {
+      room.localParticipant.setMicrophoneEnabled(true);
+    }
+  }, [room]);
+
+  const toggleMute = () => {
+    if (room) {
+      room.localParticipant.setMicrophoneEnabled(!isMuted);
+      setIsMuted(!isMuted);
     }
   };
 
-  const handleReset = async () => {
-    try {
-      await apiReset();
-    } catch (_) {}
-    if (currentAudioRef.current) {
-      currentAudioRef.current.pause();
-      currentAudioRef.current = null;
+  const disconnect = () => {
+    if (room) {
+      room.disconnect();
     }
-    setIsPlayingAudio(false);
-    setMessages([{ ...WELCOME_MESSAGE, id: Date.now(), timestamp: Date.now() }]);
   };
 
   return (
-    <div className="flex flex-col h-screen bg-[#0f0f1a]">
-      <StatusBar
-        backendOnline={backendOnline}
-        isPlayingAudio={isPlayingAudio}
-        audioEnabled={audioEnabled}
-        onToggleAudio={() => setAudioEnabled((v) => !v)}
-      />
-
-      <div className="flex-1 overflow-hidden relative">
+    <div className="flex flex-col items-center justify-center min-h-screen bg-gradient-to-br from-gray-900 via-slate-800 to-gray-900 text-white">
+      {/* Voice Orb */}
+      <div className="relative mb-8">
         <div
-          ref={chatContainerRef}
-          onScroll={handleScroll}
-          className="h-full overflow-y-auto scrollbar-thin px-4 py-6 space-y-1"
+          className={`w-32 h-32 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center transition-all duration-300 ${
+            agentSpeaking ? "animate-pulse scale-110 shadow-lg shadow-blue-500/50" : ""
+          } ${isSpeaking ? "scale-95" : "scale-100"}`}
         >
-          {messages.map((msg) => (
-            <ChatMessage
-              key={msg.id}
-              message={msg}
-              onPlayAudio={playAudio}
-            />
-          ))}
-          <div ref={chatEndRef} />
+          <Volume2 className="w-16 h-16 text-white" />
         </div>
-
-        {showScrollBtn && (
-          <button
-            onClick={scrollToBottom}
-            className="absolute bottom-4 right-4 w-8 h-8 bg-slate-700 hover:bg-slate-600 rounded-full
-                       flex items-center justify-center text-slate-300 shadow-lg transition-all"
-          >
-            <ChevronDown size={16} />
-          </button>
+        {agentSpeaking && (
+          <div className="absolute inset-0 rounded-full bg-blue-500/30 animate-ripple" />
         )}
       </div>
 
-      <div className="border-t border-slate-800/60 bg-slate-950/80 backdrop-blur-sm px-4 pt-6 pb-8">
-        {(recorderError) && (
-          <p className="text-xs text-red-400 text-center mb-3">{recorderError}</p>
-        )}
-
-        <div className="flex flex-col items-center gap-6 max-w-lg mx-auto">
-          {/* Mode Toggle */}
-          <div className="flex items-center gap-2 mb-2">
-            <button
-              onClick={() => setUseLiveKit(false)}
-              className={`px-3 py-1.5 text-xs rounded-lg transition-colors ${
-                !useLiveKit
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
-              }`}
-            >
-              Standard Voice
-            </button>
-            <button
-              onClick={() => setUseLiveKit(true)}
-              className={`px-3 py-1.5 text-xs rounded-lg transition-colors ${
-                useLiveKit
-                  ? 'bg-green-600 text-white'
-                  : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
-              }`}
-            >
-              LiveKit Real-time
-            </button>
-          </div>
-
-          {useLiveKit ? (
-            <LiveKitAudio
-              onTranscript={(text) => {
-                addMessage({ role: "user", text, timestamp: Date.now(), loading: false });
-              }}
-              onAgentResponse={(text, audioBase64) => {
-                addMessage({
-                  role: "assistant",
-                  text,
-                  timestamp: Date.now(),
-                  loading: false,
-                  audio_base64: audioBase64 || null,
-                });
-                if (audioBase64) playAudio(audioBase64);
-              }}
-              onError={(error) => {
-                addMessage({
-                  role: "assistant",
-                  text: `LiveKit error: ${error}`,
-                  timestamp: Date.now(),
-                  loading: false,
-                });
-              }}
-            />
-          ) : (
-            <>
-              <VoiceButton
-                isRecording={isRecording}
-                isProcessing={isProcessing}
-                onClick={handleVoiceButtonClick}
-                disabled={false}
-              />
-
-              <div className="w-full mt-4">
-                <TextInput onSend={handleTextSend} disabled={isProcessing || isRecording} />
-              </div>
-            </>
-          )}
-
-          <button
-            onClick={handleReset}
-            className="flex items-center gap-1.5 text-xs text-slate-600 hover:text-slate-400 transition-colors"
+      {/* Status */}
+      <div className="mb-8 text-center">
+        <h1 className="text-2xl font-bold mb-2">Appointment Assistant</h1>
+        <p className="text-gray-400 text-sm">
+          Status:{" "}
+          <span
+            className={
+              connectionStatus === "connected"
+                ? "text-green-400"
+                : "text-yellow-400"
+            }
           >
-            <RotateCcw size={12} />
-            New conversation
-          </button>
-        </div>
+            {connectionStatus}
+          </span>
+        </p>
+        {agentSpeaking && (
+          <p className="text-blue-400 text-sm mt-1">Agent is speaking...</p>
+        )}
+      </div>
+
+      {/* Controls */}
+      <div className="flex gap-4">
+        <button
+          onClick={toggleMute}
+          disabled={!isConnected}
+          className={`p-4 rounded-full transition-all ${
+            isMuted
+              ? "bg-red-600 hover:bg-red-700"
+              : "bg-blue-600 hover:bg-blue-700"
+          } disabled:opacity-50 disabled:cursor-not-allowed`}
+        >
+          {isMuted ? <MicOff className="w-6 h-6" /> : <Mic className="w-6 h-6" />}
+        </button>
+
+        <button
+          onClick={disconnect}
+          disabled={!isConnected}
+          className="p-4 rounded-full bg-gray-700 hover:bg-gray-600 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          <PhoneOff className="w-6 h-6" />
+        </button>
+      </div>
+
+      {/* Instructions */}
+      <div className="mt-8 text-center text-gray-500 text-sm max-w-md">
+        <p>Speak naturally to book appointments.</p>
+        <p className="mt-1">The agent will collect your name, email, and preferred time.</p>
       </div>
     </div>
   );
 }
+
+function App() {
+  const [token, setToken] = useState(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    // Fetch token from backend
+    fetch("http://localhost:5001/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        room_name: "appointment-room",
+        participant_name: "user",
+      }),
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        setToken(data.token);
+        setIsLoading(false);
+      })
+      .catch((err) => {
+        console.error("Failed to get token:", err);
+        setIsLoading(false);
+      });
+  }, []);
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen bg-gray-900 text-white">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500 mx-auto mb-4" />
+          <p>Connecting to appointment assistant...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!token) {
+    return (
+      <div className="flex items-center justify-center min-h-screen bg-gray-900 text-white">
+        <p className="text-red-400">Failed to connect. Please try again.</p>
+      </div>
+    );
+  }
+
+  return (
+    <LiveKitRoom
+      token={token}
+      serverUrl={import.meta.env.VITE_LIVEKIT_URL}
+      connect={true}
+      audio={true}
+      video={false}
+      data-lk-theme="default"
+    >
+      <RoomAudioRenderer />
+      <VoiceAssistantUI />
+    </LiveKitRoom>
+  );
+}
+
+export default App;
