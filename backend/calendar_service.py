@@ -44,14 +44,14 @@ else:
             scopes=SCOPES,
         )
         service = build("calendar", "v3", credentials=credentials)
-        print(f"✓ Google Calendar initialized with: {Path(CREDENTIALS_FILE).name}")
+        print(f"[+] Google Calendar initialized with: {Path(CREDENTIALS_FILE).name}")
     except Exception as e:
-        print(f"✗ Failed to initialize Google Calendar: {e}")
+        print(f"[-] Failed to initialize Google Calendar: {e}")
         print("The agent will continue without calendar functionality.")
         service = None
 
 
-def create_booking(start_time, end_time, name, email):
+async def create_booking(start_time, end_time, name, email):
     """Book an appointment on Google Calendar.
     
     Returns:
@@ -62,8 +62,11 @@ def create_booking(start_time, end_time, name, email):
         return None
     
     try:
+        # Note: Service accounts cannot invite attendees without Domain-Wide Delegation.
+        # We'll create the event without attendees for now to avoid a 403 error.
         event = {
             "summary": f"Appointment with {name}",
+            "description": f"Booked for {name} ({email})",
             "start": {
                 "dateTime": start_time,
                 "timeZone": "UTC",
@@ -72,9 +75,6 @@ def create_booking(start_time, end_time, name, email):
                 "dateTime": end_time,
                 "timeZone": "UTC",
             },
-            "attendees": [
-                {"email": email}
-            ],
         }
 
         created_event = (
@@ -82,13 +82,13 @@ def create_booking(start_time, end_time, name, email):
             .insert(
                 calendarId=CALENDAR_ID,
                 body=event,
-                sendUpdates="all",
+                # sendUpdates="all", # Omitted since no attendees
             )
             .execute()
         )
 
-        print(f"✓ Appointment booked for {name} at {start_time}")
+        print(f"[+] Appointment booked for {name} at {start_time}")
         return created_event.get("htmlLink")
     except Exception as e:
-        print(f"✗ Failed to book appointment: {e}")
+        print(f"[-] Failed to book appointment: {e}")
         return None
