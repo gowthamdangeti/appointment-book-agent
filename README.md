@@ -1,66 +1,159 @@
 # AI Appointment Booking Agent
 
-A full-stack voice AI assistant for booking appointments with Google Calendar integration.
+A full-stack Voice AI appointment booking assistant that enables users to book, manage, and cancel appointments through natural voice or text conversations.
 
-## Stack
+Built using Python Flask, React, Gemini AI, Sarvam AI, and Google Calendar API.
 
-| Layer | Technology |
-|-------|-----------|
-| Frontend | React + Vite + TailwindCSS |
-| Backend | Python Flask |
-| AI Agent | Gemini 1.5 Flash (function calling) |
-| STT | Sarvam AI (`saarika:v2`) |
-| TTS | Sarvam AI (`bulbul:v1`) |
-| Calendar | Google Calendar API (service account) |
+## Overview
 
-## Flow
+The AI Appointment Booking Agent combines conversational AI, speech processing, and calendar automation to simplify appointment scheduling.
 
+Users can speak or type their requests. The AI assistant processes the request, checks Google Calendar availability, and performs appointment operations through AI function calling.
+
+## Features
+
+### Voice AI
+- Voice input using microphone recording.
+- Speech-to-Text using Sarvam AI Saarika v2.
+- AI-powered conversation using Gemini 1.5 Flash.
+- Text-to-Speech using Sarvam AI Bulbul v1.
+- Conversation transcripts displayed in the chat interface.
+
+### Appointment Management
+- Book appointments using natural language.
+- Check available time slots through Google Calendar.
+- Retrieve upcoming appointments.
+- Cancel appointments using event IDs.
+- Support text-based appointment requests.
+
+### Google Calendar Integration
+- Google Calendar API integration using a service account.
+- Calendar availability checking.
+- Automatic calendar event creation.
+- Attendee invitation emails through Google Calendar.
+- Appointment management through AI function calling.
+
+### Frontend
+- React-based chat interface.
+- Voice recording controls.
+- AI and user conversation messages.
+- Text input fallback.
+- Audio playback and mute controls.
+- Conversation reset functionality.
+
+## Architecture
+
+```text
+              USER
+                |
+         Voice or Text Input
+                |
+          React Frontend
+                |
+           Flask Backend
+                |
+          Sarvam AI STT
+                |
+           Gemini AI Agent
+          (Function Calling)
+                |
+       Appointment Management
+                |
+       Google Calendar API
+                |
+        Booking Confirmation
+                |
+          Sarvam AI TTS
+                |
+         Audio Response
+                |
+              USER
 ```
-User Voice → Sarvam STT → Gemini Agent → Google Calendar
-                                ↓
-                        Sarvam TTS → Audio playback
-                                ↓
-                    Chat UI (both user + agent messages)
+
+## Tech Stack
+
+| Component | Technology |
+|---|---|
+| Frontend | React, Vite, Tailwind CSS |
+| Backend | Python, Flask |
+| AI Model | Gemini 1.5 Flash |
+| Speech-to-Text | Sarvam AI Saarika v2 |
+| Text-to-Speech | Sarvam AI Bulbul v1 |
+| Calendar | Google Calendar API |
+| Communication | REST API |
+
+## Project Structure
+
+```text
+appointment-book-agent/
+│
+├── backend/
+│   ├── app.py
+│   ├── gemini_agent.py
+│   ├── calendar_service.py
+│   ├── sarvam_service.py
+│   ├── requirements.txt
+│   └── .env.example
+│
+├── frontend/
+│   ├── src/
+│   │   ├── App.jsx
+│   │   ├── components/
+│   │   │   ├── ChatMessage.jsx
+│   │   │   ├── VoiceButton.jsx
+│   │   │   ├── TextInput.jsx
+│   │   │   └── StatusBar.jsx
+│   │   └── hooks/
+│   │       └── useVoiceRecorder.js
+│   │
+│   ├── package.json
+│   └── vite.config.js
+│
+└── README.md
 ```
 
----
+## Getting Started
 
-## Setup
+### Prerequisites
 
-### 1. Google Calendar API
+- Python 3.10+
+- Node.js and npm
+- Google Cloud account
+- Gemini API key
+- Sarvam AI API key
 
-1. Go to [Google Cloud Console](https://console.cloud.google.com/)
-2. Create a project → Enable **Google Calendar API**
-3. Create a **Service Account** → Download the JSON key
-4. Copy the JSON key file to `backend/service_account.json`
-5. Share your Google Calendar with the service account email (give it **"Make changes to events"** permission)
+### 1. Clone Repository
 
-### 2. Gemini API Key
+```bash
+git clone https://github.com/gowthamdangeti/appointment-book-agent.git
 
-1. Visit [Google AI Studio](https://aistudio.google.com/app/apikey)
-2. Create an API key
+cd appointment-book-agent
+```
 
-### 3. Sarvam AI API Key
+### 2. Configure Google Calendar
 
-1. Visit [Sarvam AI](https://www.sarvam.ai/) and sign up
-2. Get your API subscription key from the dashboard
+1. Open Google Cloud Console.
+2. Create a Google Cloud project.
+3. Enable Google Calendar API.
+4. Create a service account.
+5. Download the service account JSON credentials.
+6. Place the credentials file inside the backend directory.
+7. Share your Google Calendar with the service account email and grant permission to manage events.
 
-### 4. Backend Setup
+### 3. Backend Setup
 
 ```bash
 cd backend
 
-# Copy and fill in your credentials
 copy .env.example .env
 
-# Install dependencies
 pip install -r requirements.txt
 
-# Run the Flask server
 python app.py
 ```
 
-Edit `.env`:
+Configure your `.env` file:
+
 ```env
 GEMINI_API_KEY=your_gemini_api_key
 SARVAM_API_KEY=your_sarvam_api_key
@@ -71,37 +164,51 @@ TIMEZONE=Asia/Kolkata
 FLASK_PORT=5000
 ```
 
-### 5. Frontend Setup
+### 4. Frontend Setup
+
+Open another terminal:
 
 ```bash
 cd frontend
 
-# Install dependencies
 npm install
 
-# Start dev server
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000)
+Open the application at:
 
----
+```text
+http://localhost:3000
+```
 
 ## API Endpoints
 
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/api/health` | Health check |
-| POST | `/api/voice` | Audio → STT → Gemini → TTS |
-| POST | `/api/chat` | Text → Gemini → TTS |
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/api/health` | Backend health check |
+| POST | `/api/voice` | Voice-based AI interaction |
+| POST | `/api/chat` | Text-based AI interaction |
 | POST | `/api/reset` | Reset conversation history |
 
-### `/api/voice` — multipart/form-data
-- `audio` — audio file (webm/wav)
-- `language_code` — BCP-47 code (default: `en-IN`)
-- `tts_speaker` — Sarvam speaker (default: `meera`)
+### Voice API
 
-### `/api/chat` — JSON
+`POST /api/voice`
+
+Content type: `multipart/form-data`
+
+Parameters:
+
+- `audio`: WebM or WAV audio file.
+- `language_code`: Language code (default: `en-IN`).
+- `tts_speaker`: Sarvam TTS speaker (default: `meera`).
+
+### Chat API
+
+`POST /api/chat`
+
+Example request:
+
 ```json
 {
   "message": "Book an appointment for tomorrow at 2pm",
@@ -111,44 +218,39 @@ Open [http://localhost:3000](http://localhost:3000)
 }
 ```
 
+## UI Screenshots
+
+Screenshots will be added after the updated interface is implemented.
+
+Planned interface sections:
+
+- AI Appointment Booking Landing Page
+- AI Chat Dashboard
+- Calendar Dashboard
+- Appointment Booking Interface
+
+## Future Improvements
+
+- Enhanced appointment management dashboard.
+- Multiple calendar support.
+- Improved conversational context handling.
+- Additional Indian language support.
+- Appointment reminders and notifications.
+- User authentication and personalized scheduling.
+
+## Project Status
+
+The project includes voice and text-based AI interaction, Gemini function calling, and Google Calendar integration as documented above.
+
+UI enhancements and additional features are planned.
+
+## Author
+
+**Durga Gowtham Dangeti**
+
+- GitHub: https://github.com/gowthamdangeti
+- LinkedIn: https://www.linkedin.com/in/durgagowthamdangeti
+
 ---
 
-## Features
-
-- **Voice input**: Hold mic button → speak → release → auto-processes
-- **Voice output**: Agent responses played as audio via Sarvam TTS
-- **Live transcripts**: Both user speech and agent replies shown in chat UI
-- **Slot checking**: Agent queries Google Calendar for real free slots
-- **Booking**: Creates calendar event with attendee invite email
-- **Upcoming appointments**: Agent can list scheduled appointments
-- **Cancellation**: Agent can cancel by event ID
-- **Text fallback**: Type messages if mic is unavailable
-- **Audio toggle**: Mute/unmute TTS from status bar
-- **Conversation reset**: Clear context and start fresh
-
----
-
-## Project Structure
-
-```
-appointment-book-agent/
-├── backend/
-│   ├── app.py                 # Flask routes
-│   ├── gemini_agent.py        # Gemini + function calling
-│   ├── calendar_service.py    # Google Calendar operations
-│   ├── sarvam_service.py      # Sarvam STT + TTS
-│   ├── requirements.txt
-│   └── .env.example
-└── frontend/
-    ├── src/
-    │   ├── App.jsx             # Main app + state management
-    │   ├── components/
-    │   │   ├── ChatMessage.jsx # Individual chat bubble
-    │   │   ├── VoiceButton.jsx # Mic button with animations
-    │   │   ├── TextInput.jsx   # Text input fallback
-    │   │   └── StatusBar.jsx   # Connection + audio status
-    │   └── hooks/
-    │       └── useVoiceRecorder.js  # MediaRecorder hook
-    ├── package.json
-    └── vite.config.js
-```
+Built with Python, React, Gemini AI, Sarvam AI, and Google Calendar API.
